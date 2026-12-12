@@ -339,3 +339,29 @@ describe("what the server read from the file", () => {
     expect(screen.getByText("4032 × 3024")).toBeTruthy();
   });
 });
+
+// A chunked upload has no sha256 (db/530: the phone names it by
+// client_capture_id instead, and nothing hashes a gigabyte on a phone), but
+// api/types.ts still types AssetRow.sha256 as string and the preview slices it.
+describe("a capture uploaded in chunks", () => {
+  beforeEach(() => {
+    api.get.mockImplementation((path: string) => {
+      if (path === "/assignments/a1/assets") {
+        return Promise.resolve([
+          asset({ id: "as1", filename: "aisle.mp4", mime_type: "video/mp4",
+                  sha256: null as unknown as string }),
+        ]);
+      }
+      if (path.startsWith("/assets/")) {
+        return Promise.resolve({ url: "blob:x", filename: "x", mime_type: "video/mp4", expires_in: 900 });
+      }
+      return Promise.resolve([]);
+    });
+  });
+
+  it.fails("A1: opens for review even though it has no checksum", async () => {
+    show();
+    await open("aisle.mp4");
+    expect(await screen.findByLabelText("Send this capture back to be shot again")).toBeTruthy();
+  });
+});
